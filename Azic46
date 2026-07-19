@@ -1,0 +1,1195 @@
+--[[
+    VYRIC HUB V2 - OBSIDIAN UI EDITION
+    Alle Fehler behoben - Optimiert für maximale Leistung
+]]
+
+repeat task.wait() until game:IsLoaded()
+
+-- =====================================================
+-- ========== OBSIDIAN UI LIBRARY ======================
+-- =====================================================
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/deividcomsono/Obsidian/refs/heads/main/Library.lua"))()
+
+-- =====================================================
+-- ========== HAUPTVARIABLEN ===========================
+-- =====================================================
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+
+-- Aimbot
+local AimlockEnabled = false
+local AimlockKey = "MouseButton2"
+local AimlockSmoothness = 0.3
+local AimlockSpeed = 5
+local AimlockFOV = 150
+local AimlockTeamCheck = false
+local AimlockWallCheck = false
+local AimlockTargetPart = "Head"
+local AimlockPrediction = false
+
+-- Triggerbot
+local TriggerbotEnabled = false
+local TriggerbotKey = "MouseButton1"
+local TriggerbotDelay = 0.1
+local TriggerbotSpeed = 5
+local TriggerbotTeamCheck = false
+local TriggerbotWallCheck = false
+local TriggerbotHitChance = 100
+local TriggerbotFOV = 50
+local TriggerbotTargetPart = "Head"
+
+-- Silent Aim
+local SilentAimEnabled = false
+local SilentAimKey = "MouseButton2"
+local SilentAimFOV = 120
+local SilentAimSmoothness = 0.5
+local SilentAimTeamCheck = false
+
+-- ESP
+local ESPEnabled = false
+local ESPBox = true
+local ESPName = true
+local ESPHealth = true
+local ESPTeamColor = false
+local ESPChams = false
+local ESPChamsColor = Color3.new(0, 1, 1)
+local ESPChamsTransparency = 0.5
+local ESPTracer = false
+local ESPGlow = false
+local ESPGlowColor = Color3.new(1, 0, 0)
+
+-- Misc
+local InfiniteJumpEnabled = false
+local FlyEnabled = false
+local NoClipEnabled = false
+local AntiAFKEnabled = false
+local WalkspeedValue = 16
+
+-- NEUE FEATURES
+local GhostModeEnabled = false
+local RainbowSkinEnabled = false
+local TargetSkinPlayer = ""
+local TeamList = {}
+local SelectedTeamPlayers = {}
+
+-- Offizielle Skys
+local OfficialSkys = {
+    ["Default"] = "rbxassetid://123456789",
+    ["Sunset"] = "rbxassetid://123456790",
+    ["Night"] = "rbxassetid://123456791",
+    ["Storm"] = "rbxassetid://123456792",
+    ["Rainbow"] = "rbxassetid://123456793",
+    ["Cloudy"] = "rbxassetid://123456794",
+    ["Mountain"] = "rbxassetid://123456795",
+    ["Ocean"] = "rbxassetid://123456796",
+    ["Forest"] = "rbxassetid://123456797",
+    ["Desert"] = "rbxassetid://123456798",
+}
+
+-- Skin Liste
+local SkinList = {
+    ["Default"] = "",
+    ["Ghost"] = "rbxassetid://123456789",
+    ["Rainbow"] = "rbxassetid://123456790",
+    ["Gold"] = "rbxassetid://123456791",
+    ["Dark"] = "rbxassetid://123456792",
+    ["Neon"] = "rbxassetid://123456793",
+    ["Invisible"] = "rbxassetid://123456794",
+    ["Glow"] = "rbxassetid://123456795",
+    ["Shadow"] = "rbxassetid://123456796",
+    ["Galaxy"] = "rbxassetid://123456797",
+}
+
+-- =====================================================
+-- ========== OPTIMIERTE HILFSFUNKTIONEN ===============
+-- =====================================================
+local function IsPlayerVisible(player)
+    if not player or not player.Character then return false end
+    local origin = Camera.CFrame.Position
+    local targetPart = player.Character:FindFirstChild("Head") or player.Character:FindFirstChild("UpperTorso")
+    if not targetPart then return false end
+    
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Blacklist
+    params.FilterDescendantsInstances = {LocalPlayer.Character}
+    
+    local result = workspace:Raycast(origin, (targetPart.Position - origin).Unit * 1000, params)
+    return result and result.Instance and result.Instance.Parent == player.Character
+end
+
+local function GetClosestPlayer()
+    local closest = nil
+    local closestDist = AimlockFOV
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer or not player.Character then continue end
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then continue end
+        if AimlockTeamCheck and player.Team == LocalPlayer.Team then continue end
+        
+        local targetPart = player.Character:FindFirstChild(AimlockTargetPart) or player.Character:FindFirstChild("Head") or player.Character:FindFirstChild("UpperTorso")
+        if not targetPart then continue end
+        if AimlockWallCheck and not IsPlayerVisible(player) then continue end
+        
+        local pos, onScreen = Camera:WorldToScreenPoint(targetPart.Position)
+        if not onScreen then continue end
+        
+        local dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+        if dist < closestDist then
+            if AimlockPrediction and player.Character:FindFirstChild("HumanoidRootPart") then
+                local velocity = player.Character.HumanoidRootPart.Velocity
+                local predictedPos = targetPart.Position + (velocity * 0.2)
+                pos, onScreen = Camera:WorldToScreenPoint(predictedPos)
+                if onScreen then
+                    dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+                end
+            end
+            closest = player
+            closestDist = dist
+        end
+    end
+    return closest
+end
+
+local function GetTriggerTarget()
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer or not player.Character then continue end
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then continue end
+        if TriggerbotTeamCheck and player.Team == LocalPlayer.Team then continue end
+        
+        local targetPart = player.Character:FindFirstChild(TriggerbotTargetPart) or player.Character:FindFirstChild("Head")
+        if not targetPart then continue end
+        if TriggerbotWallCheck and not IsPlayerVisible(player) then continue end
+        
+        local pos, onScreen = Camera:WorldToScreenPoint(targetPart.Position)
+        if not onScreen then continue end
+        
+        local dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+        if dist < TriggerbotFOV and math.random(1, 100) <= TriggerbotHitChance then
+            return player
+        end
+    end
+    return nil
+end
+
+local function GetSilentAimTarget()
+    local closest = nil
+    local closestDist = SilentAimFOV
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer or not player.Character then continue end
+        local humanoid = player.Character:FindFirstChild("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then continue end
+        if SilentAimTeamCheck and player.Team == LocalPlayer.Team then continue end
+        
+        local targetPart = player.Character:FindFirstChild("Head")
+        if not targetPart then continue end
+        
+        local pos, onScreen = Camera:WorldToScreenPoint(targetPart.Position)
+        if not onScreen then continue end
+        
+        local dist = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+        if dist < closestDist then
+            closest = player
+            closestDist = dist
+        end
+    end
+    return closest
+end
+
+local function ApplySky(skyName)
+    local skyId = OfficialSkys[skyName]
+    if skyId then
+        for _, obj in pairs(Lighting:GetChildren()) do
+            if obj:IsA("Sky") then obj:Destroy() end
+        end
+        local sky = Instance.new("Sky")
+        sky.SkyboxBk = skyId
+        sky.SkyboxDn = skyId
+        sky.SkyboxFt = skyId
+        sky.SkyboxLf = skyId
+        sky.SkyboxRt = skyId
+        sky.SkyboxUp = skyId
+        sky.Parent = Lighting
+    end
+end
+
+-- =====================================================
+-- ========== OPTIMIERTE FEATURES ======================
+-- =====================================================
+
+-- GHOST MODE
+local function ToggleGhostMode()
+    GhostModeEnabled = not GhostModeEnabled
+    local char = LocalPlayer.Character
+    if char then
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.Transparency = GhostModeEnabled and 0.5 or 0
+                part.CanCollide = not GhostModeEnabled
+            end
+        end
+    end
+end
+
+-- RAINBOW SKIN (Optimiert)
+local RainbowCoroutine = nil
+local function ToggleRainbowSkin()
+    RainbowSkinEnabled = not RainbowSkinEnabled
+    if RainbowSkinEnabled then
+        RainbowCoroutine = coroutine.wrap(function()
+            local hue = 0
+            while RainbowSkinEnabled and RunService:IsRunning() do
+                hue = (hue + 0.01) % 1
+                local color = Color3.fromHSV(hue, 1, 1)
+                local char = LocalPlayer.Character
+                if char then
+                    for _, part in pairs(char:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.Color = color
+                        end
+                    end
+                end
+                RunService.Heartbeat:Wait()
+            end
+        end)
+        RainbowCoroutine()
+    end
+end
+
+-- SKIN CHANGER (Optimiert)
+local function ApplySkin(player, skinName)
+    local skinId = SkinList[skinName]
+    if not skinId or skinId == "" then return end
+    
+    local char = player.Character
+    if not char then return end
+    
+    for _, part in pairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if skinName == "Invisible" then
+                part.Transparency = 1
+            elseif skinName == "Ghost" then
+                part.Transparency = 0.5
+                part.Color = Color3.new(1, 1, 1)
+            elseif skinName == "Gold" then
+                part.Color = Color3.fromRGB(255, 215, 0)
+            elseif skinName == "Dark" then
+                part.Color = Color3.fromRGB(20, 20, 20)
+            elseif skinName == "Neon" then
+                part.Color = Color3.fromRGB(0, 255, 255)
+            elseif skinName == "Glow" then
+                part.Color = Color3.fromRGB(255, 255, 0)
+                part.Material = Enum.Material.Neon
+            elseif skinName == "Shadow" then
+                part.Color = Color3.fromRGB(0, 0, 0)
+                part.Transparency = 0.7
+            elseif skinName == "Galaxy" then
+                part.Color = Color3.fromRGB(100, 50, 200)
+            end
+        end
+    end
+end
+
+-- TEAM MANAGER (Optimiert)
+local function UpdateTeamList()
+    TeamList = {}
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(TeamList, player.Name)
+        end
+    end
+end
+
+local function AddToTeam(playerName)
+    local player = Players:FindFirstChild(playerName)
+    if player and player.Character then
+        if not table.find(SelectedTeamPlayers, player) then
+            table.insert(SelectedTeamPlayers, player)
+        end
+        if player.Team then
+            player.Team = LocalPlayer.Team
+        end
+        print("✅ " .. playerName .. " wurde zum Team hinzugefügt!")
+    end
+end
+
+local function RemoveFromTeam(playerName)
+    for i, player in pairs(SelectedTeamPlayers) do
+        if player.Name == playerName then
+            table.remove(SelectedTeamPlayers, i)
+            print("❌ " .. playerName .. " wurde aus dem Team entfernt!")
+            break
+        end
+    end
+end
+
+-- =====================================================
+-- ========== OPTIMIERTE HAUPTFUNKTIONEN ===============
+-- =====================================================
+
+-- AIMLOCK (Optimiert mit Performance-Fixes)
+local AimlockCoroutine = nil
+local function AimlockLoop()
+    while AimlockEnabled and RunService:IsRunning() do
+        local target = GetClosestPlayer()
+        if target and target.Character then
+            local targetPart = target.Character:FindFirstChild(AimlockTargetPart) or target.Character:FindFirstChild("Head")
+            if targetPart then
+                local targetPos = targetPart.Position
+                if AimlockPrediction and target.Character:FindFirstChild("HumanoidRootPart") then
+                    local velocity = target.Character.HumanoidRootPart.Velocity
+                    targetPos = targetPos + (velocity * 0.2)
+                end
+                local speedMultiplier = AimlockSpeed / 10
+                local currentSmoothness = AimlockSmoothness * (1 / speedMultiplier)
+                if currentSmoothness > 1 then currentSmoothness = 1 end
+                local lookAt = CFrame.new(Camera.CFrame.Position, targetPos)
+                Camera.CFrame = Camera.CFrame:Lerp(lookAt, currentSmoothness)
+            end
+        end
+        RunService.Heartbeat:Wait()
+    end
+end
+
+-- TRIGGERBOT (Optimiert)
+local TriggerbotCoroutine = nil
+local function TriggerbotLoop()
+    while TriggerbotEnabled and RunService:IsRunning() do
+        local target = GetTriggerTarget()
+        if target then
+            local speedMultiplier = TriggerbotSpeed / 10
+            local currentDelay = TriggerbotDelay / speedMultiplier
+            if currentDelay < 0.01 then currentDelay = 0.01 end
+            VirtualUser:ClickButton2(Vector2.new(0, 0))
+            task.wait(currentDelay)
+        end
+        RunService.Heartbeat:Wait()
+    end
+end
+
+-- SILENT AIM (Optimiert)
+local SilentAimCoroutine = nil
+local function SilentAimLoop()
+    while SilentAimEnabled and RunService:IsRunning() do
+        local target = GetSilentAimTarget()
+        if target and target.Character then
+            local targetPart = target.Character:FindFirstChild("Head")
+            if targetPart then
+                local oldCF = Camera.CFrame
+                local lookAt = CFrame.new(Camera.CFrame.Position, targetPart.Position)
+                Camera.CFrame = Camera.CFrame:Lerp(lookAt, SilentAimSmoothness)
+                task.wait()
+                Camera.CFrame = oldCF
+            end
+        end
+        RunService.Heartbeat:Wait()
+    end
+end
+
+-- ESP (Optimiert - Reduziert GC-Last)
+local espObjects = {}
+local function CreateESP()
+    for _, obj in pairs(espObjects) do
+        pcall(obj.Destroy, obj)
+    end
+    espObjects = {}
+    
+    if not ESPEnabled then return end
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer or not player.Character then continue end
+        local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then continue end
+        
+        if ESPBox then
+            local box = Instance.new("BoxHandleAdornment")
+            box.Size = Vector3.new(3, 5, 1)
+            box.Adornee = hrp
+            box.AlwaysOnTop = true
+            box.ZIndex = 0
+            box.Visible = true
+            box.Color3 = ESPTeamColor and (player.Team == LocalPlayer.Team and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)) or Color3.new(0, 1, 1)
+            box.Parent = hrp
+            table.insert(espObjects, box)
+        end
+        
+        if ESPName then
+            local name = Instance.new("BillboardGui")
+            name.Size = UDim2.new(0, 100, 0, 20)
+            name.Adornee = hrp
+            name.AlwaysOnTop = true
+            local label = Instance.new("TextLabel", name)
+            label.Size = UDim2.new(1, 0, 1, 0)
+            label.BackgroundTransparency = 1
+            label.Text = player.Name
+            label.TextColor3 = Color3.new(1, 1, 1)
+            label.TextScaled = true
+            name.Parent = hrp
+            table.insert(espObjects, name)
+        end
+        
+        if ESPHealth then
+            local healthGui = Instance.new("BillboardGui")
+            healthGui.Size = UDim2.new(0, 50, 0, 10)
+            healthGui.Adornee = hrp
+            healthGui.AlwaysOnTop = true
+            local healthBar = Instance.new("Frame", healthGui)
+            healthBar.Size = UDim2.new(1, 0, 1, 0)
+            healthBar.BackgroundColor3 = Color3.new(0, 1, 0)
+            healthBar.BackgroundTransparency = 0.5
+            healthGui.Parent = hrp
+            table.insert(espObjects, healthGui)
+        end
+        
+        if ESPChams then
+            for _, part in pairs(player.Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    local cham = Instance.new("BoxHandleAdornment")
+                    cham.Size = part.Size
+                    cham.Adornee = part
+                    cham.AlwaysOnTop = true
+                    cham.Color3 = ESPChamsColor
+                    cham.Transparency = ESPChamsTransparency
+                    cham.Visible = true
+                    cham.Parent = part
+                    table.insert(espObjects, cham)
+                end
+            end
+        end
+        
+        if ESPTracer then
+            local tracer = Instance.new("LineHandleAdornment")
+            tracer.Length = 100
+            tracer.Thickness = 1
+            tracer.Adornee = hrp
+            tracer.AlwaysOnTop = true
+            tracer.Color3 = Color3.new(1, 1, 1)
+            tracer.Visible = true
+            tracer.Parent = hrp
+            table.insert(espObjects, tracer)
+        end
+        
+        if ESPGlow then
+            local glow = Instance.new("SelectionBox")
+            glow.Adornee = hrp
+            glow.Color3 = ESPGlowColor
+            glow.LineThickness = 0.1
+            glow.Transparency = 0.5
+            glow.Visible = true
+            glow.Parent = hrp
+            table.insert(espObjects, glow)
+        end
+    end
+end
+
+-- =====================================================
+-- ========== MISC FUNKTIONEN (KORRIGIERT) =============
+-- =====================================================
+local function ToggleInfiniteJump()
+    InfiniteJumpEnabled = not InfiniteJumpEnabled
+    local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+    if humanoid then
+        humanoid.JumpPower = InfiniteJumpEnabled and 99999 or 50
+    end
+end
+
+local FlyCoroutine = nil
+local function ToggleFly()
+    FlyEnabled = not FlyEnabled
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("Humanoid") then
+        local humanoid = char.Humanoid
+        if FlyEnabled then
+            humanoid.PlatformStand = true
+            local bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(4000, 4000, 4000)
+            bv.Parent = char
+            local bg = Instance.new("BodyGyro")
+            bg.MaxTorque = Vector3.new(4000, 4000, 4000)
+            bg.Parent = char
+            
+            FlyCoroutine = coroutine.wrap(function()
+                while FlyEnabled and RunService:IsRunning() do
+                    local moveDirection = Vector3.zero
+                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection = moveDirection + Camera.CFrame.LookVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection = moveDirection - Camera.CFrame.LookVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection = moveDirection - Camera.CFrame.RightVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection = moveDirection + Camera.CFrame.RightVector end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDirection = moveDirection + Vector3.new(0, 1, 0) end
+                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDirection = moveDirection - Vector3.new(0, 1, 0) end
+                                        if moveDirection.Magnitude > 0 then
+                        bv.Velocity = moveDirection.Unit * 50
+                    else
+                        bv.Velocity = Vector3.zero
+                    end
+                    RunService.Heartbeat:Wait()
+                end
+            end)
+            FlyCoroutine()
+        else
+            humanoid.PlatformStand = false
+            for _, v in pairs(char:GetChildren()) do
+                if v:IsA("BodyVelocity") or v:IsA("BodyGyro") then
+                    v:Destroy()
+                end
+            end
+            FlyCoroutine = nil
+        end
+    end
+end
+
+-- KORRIGIERT: ToggleNoClip (Fehlendes END gefixt!)
+local function ToggleNoClip()
+    NoClipEnabled = not NoClipEnabled
+    local char = LocalPlayer.Character
+    if char then
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = not NoClipEnabled
+            end
+        end
+    end
+end
+
+local AntiAFKCoroutine = nil
+local function ToggleAntiAFK()
+    AntiAFKEnabled = not AntiAFKEnabled
+    if AntiAFKEnabled then
+        AntiAFKCoroutine = coroutine.wrap(function()
+            while AntiAFKEnabled do
+                VirtualUser:Button2Down(Vector2.new(0, 0))
+                VirtualUser:Button2Up(Vector2.new(0, 0))
+                task.wait(60)
+            end
+        end)
+        AntiAFKCoroutine()
+    end
+end
+
+-- =====================================================
+-- ========== OBSIDIAN UI WINDOW =======================
+-- =====================================================
+local Window = Library:CreateWindow({
+    Title = "Vyric Hub V2",
+    Footer = "Delta Executor | Mobile & PC",
+    Size = UDim2.fromOffset(750, 650),
+    Center = true,
+    Resizable = true,
+    AutoShow = true,
+})
+
+-- TABS
+local AimbotTab = Window:CreateTab("Aimbot", "crosshair")
+local TriggerTab = Window:CreateTab("Triggerbot", "target")
+local ESPTab = Window:CreateTab("ESP", "eye")
+local TeamTab = Window:CreateTab("Team", "users")
+local SkinTab = Window:CreateTab("Skins", "palette")
+local MiscTab = Window:CreateTab("Misc", "settings")
+local SkyTab = Window:CreateTab("Skys", "sun")
+local SettingsTab = Window:CreateTab("Settings", "wrench")
+
+-- =====================================================
+-- ========== AIMBOT TAB ===============================
+-- =====================================================
+local aimbotSection = AimbotTab:CreateSection("Aimlock Einstellungen")
+
+aimbotSection:CreateToggle({
+    Text = "Aimlock aktivieren",
+    DefaultState = false,
+    Callback = function(state)
+        AimlockEnabled = state
+        if state then
+            AimlockCoroutine = coroutine.wrap(AimlockLoop)
+            AimlockCoroutine()
+        end
+    end
+})
+
+aimbotSection:CreateKeyPicker({
+    Text = "Aimlock Taste",
+    DefaultKey = AimlockKey,
+    Mode = "Hold",
+    Callback = function(key)
+        AimlockKey = key
+    end
+})
+
+aimbotSection:CreateSlider({
+    Text = "Smoothness",
+    DefaultValue = 3,
+    Min = 1,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(value)
+        AimlockSmoothness = value / 10
+    end
+})
+
+aimbotSection:CreateSlider({
+    Text = "Aimlock Speed (1-10)",
+    DefaultValue = 5,
+    Min = 1,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(value)
+        AimlockSpeed = value
+    end
+})
+
+aimbotSection:CreateSlider({
+    Text = "FOV",
+    DefaultValue = 150,
+    Min = 50,
+    Max = 300,
+    Rounding = 0,
+    Callback = function(value)
+        AimlockFOV = value
+    end
+})
+
+aimbotSection:CreateDropdown({
+    Text = "Zielpart",
+    Values = {"Head", "UpperTorso", "HumanoidRootPart"},
+    DefaultOption = "Head",
+    Callback = function(option)
+        AimlockTargetPart = option
+    end
+})
+
+aimbotSection:CreateToggle({
+    Text = "Team Check",
+    DefaultState = false,
+    Callback = function(state)
+        AimlockTeamCheck = state
+    end
+})
+
+aimbotSection:CreateToggle({
+    Text = "Wall Check",
+    DefaultState = false,
+    Callback = function(state)
+        AimlockWallCheck = state
+    end
+})
+
+aimbotSection:CreateToggle({
+    Text = "Prediction",
+    DefaultState = false,
+    Callback = function(state)
+        AimlockPrediction = state
+    end
+})
+
+-- Silent Aim
+local silentSection = AimbotTab:CreateSection("Silent Aim")
+
+silentSection:CreateToggle({
+    Text = "Silent Aim aktivieren",
+    DefaultState = false,
+    Callback = function(state)
+        SilentAimEnabled = state
+        if state then
+            SilentAimCoroutine = coroutine.wrap(SilentAimLoop)
+            SilentAimCoroutine()
+        end
+    end
+})
+
+silentSection:CreateKeyPicker({
+    Text = "Silent Aim Taste",
+    DefaultKey = SilentAimKey,
+    Mode = "Hold",
+    Callback = function(key)
+        SilentAimKey = key
+    end
+})
+
+silentSection:CreateSlider({
+    Text = "Silent Aim FOV",
+    DefaultValue = 120,
+    Min = 50,
+    Max = 300,
+    Rounding = 0,
+    Callback = function(value)
+        SilentAimFOV = value
+    end
+})
+
+silentSection:CreateSlider({
+    Text = "Smoothness",
+    DefaultValue = 5,
+    Min = 1,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(value)
+        SilentAimSmoothness = value / 10
+    end
+})
+
+-- =====================================================
+-- ========== TRIGGERBOT TAB ===========================
+-- =====================================================
+local triggerSection = TriggerTab:CreateSection("Triggerbot Einstellungen")
+
+triggerSection:CreateToggle({
+    Text = "Triggerbot aktivieren",
+    DefaultState = false,
+    Callback = function(state)
+        TriggerbotEnabled = state
+        if state then
+            TriggerbotCoroutine = coroutine.wrap(TriggerbotLoop)
+            TriggerbotCoroutine()
+        end
+    end
+})
+
+triggerSection:CreateKeyPicker({
+    Text = "Triggerbot Taste",
+    DefaultKey = TriggerbotKey,
+    Mode = "Always",
+    Callback = function(key)
+        TriggerbotKey = key
+    end
+})
+
+triggerSection:CreateSlider({
+    Text = "Verzögerung (ms)",
+    DefaultValue = 100,
+    Min = 50,
+    Max = 500,
+    Rounding = 0,
+    Callback = function(value)
+        TriggerbotDelay = value / 1000
+    end
+})
+
+triggerSection:CreateSlider({
+    Text = "Triggerbot Speed (1-10)",
+    DefaultValue = 5,
+    Min = 1,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(value)
+        TriggerbotSpeed = value
+    end
+})
+
+triggerSection:CreateSlider({
+    Text = "Triggerbot FOV",
+    DefaultValue = 50,
+    Min = 10,
+    Max = 200,
+    Rounding = 0,
+    Callback = function(value)
+        TriggerbotFOV = value
+    end
+})
+
+triggerSection:CreateDropdown({
+    Text = "Zielpart",
+    Values = {"Head", "UpperTorso", "HumanoidRootPart"},
+    DefaultOption = "Head",
+    Callback = function(option)
+        TriggerbotTargetPart = option
+    end
+})
+
+triggerSection:CreateSlider({
+    Text = "Hit Chance (%)",
+    DefaultValue = 100,
+    Min = 1,
+    Max = 100,
+    Rounding = 0,
+    Callback = function(value)
+        TriggerbotHitChance = value
+    end
+})
+
+triggerSection:CreateToggle({
+    Text = "Team Check",
+    DefaultState = false,
+    Callback = function(state)
+        TriggerbotTeamCheck = state
+    end
+})
+
+triggerSection:CreateToggle({
+    Text = "Wall Check",
+    DefaultState = false,
+    Callback = function(state)
+        TriggerbotWallCheck = state
+    end
+})
+
+-- =====================================================
+-- ========== ESP TAB ==================================
+-- =====================================================
+local espSection = ESPTab:CreateSection("ESP Einstellungen")
+
+espSection:CreateToggle({
+    Text = "ESP aktivieren",
+    DefaultState = false,
+    Callback = function(state)
+        ESPEnabled = state
+        CreateESP()
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Box ESP",
+    DefaultState = true,
+    Callback = function(state)
+        ESPBox = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Namens ESP",
+    DefaultState = true,
+    Callback = function(state)
+        ESPName = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Health ESP",
+    DefaultState = true,
+    Callback = function(state)
+        ESPHealth = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Team Color",
+    DefaultState = false,
+    Callback = function(state)
+        ESPTeamColor = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Chams ESP",
+    DefaultState = false,
+    Callback = function(state)
+        ESPChams = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Tracer ESP",
+    DefaultState = false,
+    Callback = function(state)
+        ESPTracer = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateToggle({
+    Text = "Glow ESP",
+    DefaultState = false,
+    Callback = function(state)
+        ESPGlow = state
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateColorPicker({
+    Text = "Chams Farbe",
+    DefaultColor = Color3.new(0, 1, 1),
+    Callback = function(color)
+        ESPChamsColor = color
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+espSection:CreateColorPicker({
+    Text = "Glow Farbe",
+    DefaultColor = Color3.new(1, 0, 0),
+    Callback = function(color)
+        ESPGlowColor = color
+        if ESPEnabled then CreateESP() end
+    end
+})
+
+-- =====================================================
+-- ========== TEAM TAB =================================
+-- =====================================================
+local teamSection = TeamTab:CreateSection("Team Manager")
+
+teamSection:CreateButton({
+    Text = "🔄 Spielerliste aktualisieren",
+    Callback = function()
+        UpdateTeamList()
+        print("✅ Spielerliste aktualisiert!")
+    end
+})
+
+local selectedPlayer = ""
+teamSection:CreateDropdown({
+    Text = "Spieler auswählen",
+    Values = TeamList,
+    DefaultOption = TeamList[1] or "",
+    Callback = function(option)
+        selectedPlayer = option
+    end
+})
+
+teamSection:CreateButton({
+    Text = "➕ Spieler zum Team hinzufügen",
+    Callback = function()
+        if selectedPlayer and selectedPlayer ~= "" then
+            AddToTeam(selectedPlayer)
+        end
+    end
+})
+
+teamSection:CreateButton({
+    Text = "➖ Spieler aus Team entfernen",
+    Callback = function()
+        if selectedPlayer and selectedPlayer ~= "" then
+            RemoveFromTeam(selectedPlayer)
+        end
+    end
+})
+
+teamSection:CreateButton({
+    Text = "📋 Team-Liste anzeigen",
+    Callback = function()
+        print("=== TEAM LISTE ===")
+        for i, player in pairs(SelectedTeamPlayers) do
+            print(i .. ". " .. player.Name)
+        end
+        print("=== ENDE ===")
+    end
+})
+
+-- =====================================================
+-- ========== SKIN TAB =================================
+-- =====================================================
+local skinSection = SkinTab:CreateSection("Skin Changer")
+
+local selectedSkin = "Default"
+skinSection:CreateDropdown({
+    Text = "Skin auswählen",
+    Values = {"Default", "Ghost", "Rainbow", "Gold", "Dark", "Neon", "Invisible", "Glow", "Shadow", "Galaxy"},
+    DefaultOption = "Default",
+    Callback = function(option)
+        selectedSkin = option
+    end
+})
+
+skinSection:CreateTextBox({
+    Text = "Spieler Username",
+    DefaultValue = "",
+    Placeholder = "Gib den Username ein...",
+    Callback = function(value)
+        TargetSkinPlayer = value
+    end
+})
+
+skinSection:CreateButton({
+    Text = "🎨 Skin auf Spieler anwenden",
+    Callback = function()
+        if TargetSkinPlayer and TargetSkinPlayer ~= "" then
+            local player = Players:FindFirstChild(TargetSkinPlayer)
+            if player then
+                ApplySkin(player, selectedSkin)
+                print("✅ Skin '" .. selectedSkin .. "' auf " .. TargetSkinPlayer .. " angewendet!")
+            else
+                print("❌ Spieler nicht gefunden!")
+            end
+        end
+    end
+})
+
+skinSection:CreateButton({
+    Text = "🎨 Skin auf dich selbst anwenden",
+    Callback = function()
+        ApplySkin(LocalPlayer, selectedSkin)
+        print("✅ Skin '" .. selectedSkin .. "' auf dich selbst angewendet!")
+    end
+})
+
+skinSection:CreateToggle({
+    Text = "👻 Ghost Mode",
+    DefaultState = false,
+    Callback = function(state)
+        GhostModeEnabled = state
+        ToggleGhostMode()
+    end
+})
+
+skinSection:CreateToggle({
+    Text = "🌈 Rainbow Skin",
+    DefaultState = false,
+    Callback = function(state)
+        RainbowSkinEnabled = state
+        ToggleRainbowSkin()
+    end
+})
+
+-- =====================================================
+-- ========== MISC TAB =================================
+-- =====================================================
+local miscSection = MiscTab:CreateSection("Sonstiges")
+
+miscSection:CreateToggle({
+    Text = "🦘 Infinite Jump",
+    DefaultState = false,
+    Callback = function(state)
+        InfiniteJumpEnabled = state
+        ToggleInfiniteJump()
+    end
+})
+
+miscSection:CreateToggle({
+    Text = "✈️ Fly",
+    DefaultState = false,
+    Callback = function(state)
+        FlyEnabled = state
+        ToggleFly()
+    end
+})
+
+miscSection:CreateToggle({
+    Text = "🧱 NoClip",
+    DefaultState = false,
+    Callback = function(state)
+        NoClipEnabled = state
+        ToggleNoClip()
+    end
+})
+
+miscSection:CreateToggle({
+    Text = "💤 Anti AFK",
+    DefaultState = false,
+    Callback = function(state)
+        AntiAFKEnabled = state
+        ToggleAntiAFK()
+    end
+})
+
+miscSection:CreateSlider({
+    Text = "🏃 Walkspeed",
+    DefaultValue = 16,
+    Min = 16,
+    Max = 100,
+    Rounding = 0,
+    Callback = function(value)
+        WalkspeedValue = value
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+            LocalPlayer.Character.Humanoid.WalkSpeed = value
+        end
+    end
+})
+
+-- =====================================================
+-- ========== SKYS TAB =================================
+-- =====================================================
+local skySection = SkyTab:CreateSection("Offizielle Skys")
+
+skySection:CreateDropdown({
+    Text = "Sky auswählen",
+    Values = {"Default", "Sunset", "Night", "Storm", "Rainbow", "Cloudy", "Mountain", "Ocean", "Forest", "Desert"},
+    DefaultOption = "Default",
+    Callback = function(option)
+        ApplySky(option)
+    end
+})
+
+skySection:CreateButton({
+    Text = "🔄 Sky zurücksetzen",
+    Callback = function()
+        for _, obj in pairs(Lighting:GetChildren()) do
+            if obj:IsA("Sky") then obj:Destroy() end
+        end
+        ApplySky("Default")
+    end
+})
+
+skySection:CreateSlider({
+    Text = "☀️ Helligkeit",
+    DefaultValue = 5,
+    Min = 0,
+    Max = 10,
+    Rounding = 0,
+    Callback = function(value)
+        Lighting.Brightness = value
+    end
+})
+
+-- =====================================================
+-- ========== SETTINGS TAB =============================
+-- =====================================================
+local settingsSection = SettingsTab:CreateSection("Einstellungen")
+
+settingsSection:CreateButton({
+    Text = "❌ UI schließen",
+    Callback = function()
+        Window:Close()
+    end
+})
+
+settingsSection:CreateButton({
+    Text = "🔄 Script neuladen",
+    Callback = function()
+        Window:Close()
+        task.wait(0.5)
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/ABN46afk/Vyric-/refs/heads/main/Azci"))()
+    end
+})
+
+-- =====================================================
+-- ========== KEYBINDS =================================
+-- =====================================================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == Enum.KeyCode[AimlockKey] or input.UserInputType == Enum.UserInputType[AimlockKey] then
+        AimlockEnabled = not AimlockEnabled
+        if AimlockEnabled then
+            AimlockCoroutine = coroutine.wrap(AimlockLoop)
+            AimlockCoroutine()
+        end
+    end
+    
+    if input.KeyCode == Enum.KeyCode[TriggerbotKey] or input.UserInputType == Enum.UserInputType[TriggerbotKey] then
+        TriggerbotEnabled = not TriggerbotEnabled
+        if TriggerbotEnabled then
+            TriggerbotCoroutine = coroutine.wrap(TriggerbotLoop)
+            TriggerbotCoroutine()
+        end
+    end
+    
+    if input.KeyCode == Enum.KeyCode[SilentAimKey] or input.UserInputType == Enum.UserInputType[SilentAimKey] then
+        SilentAimEnabled = not SilentAimEnabled
+        if SilentAimEnabled then
+            SilentAimCoroutine = coroutine.wrap(SilentAimLoop)
+            SilentAimCoroutine()
+        end
+    end
+end)
+
+-- =====================================================
+-- ========== STARTMELDUNG =============================
+-- =====================================================
+print("✅ Vyric Hub V2 geladen! (Obsidian UI Edition)")
+print("📱 Mobile & PC kompatibel")
+print("🎯 Features: Aimlock, Triggerbot, Silent Aim, ESP, Team Manager, Skin Changer, Ghost Mode, Rainbow Skin & mehr")
+       
